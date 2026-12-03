@@ -159,11 +159,11 @@ schedule:
 
 | 项目 | 说明 |
 | :--- | :--- |
-| Secret | `QODER_GLOBAL_TOKENS_2` 存账号2 的 `备注\|dt-...\|drt-...`；`QODER_CACHE_KEY` 可与其他工作流复用。 |
+| Secret | 中国版账号用 `QODER_CN_TOKENS_2`，国际版账号用 `QODER_GLOBAL_TOKENS_2`，值为 `备注\|dt-...\|drt-...`；两者都缺时会因地区误判而 401。`QODER_CACHE_KEY` 可与其他工作流复用。 |
 | 缓存 | 独立前缀 `qoder-account2-state-v2-`，持久化账号2 自己的 `qoder_machine_id` 与轮换 Token。 |
 | 主机名 | 工作流固定 `HOSTNAME=qoder-account2-actions`，并设置 `QODER_MACHINE_HOSTNAME` 明确覆盖；账号1 不使用该专用值。 |
 | 运行 | `python qoder_daily.py --only 1`（该工作流里只有账号2 一个账号）。 |
-| 定时 | 默认启用，每天北京时间 10:05；也可在 Actions 页手动 Run workflow。 |
+| 定时 | 默认启用，每天北京时间 10:15 首跑，10:35 / 11:35-23:35 每两小时兜底；也可在 Actions 页手动 Run workflow。 |
 
 工作流刻意不注入 `QODER_MACHINE_TOKEN` / `QODER_MACHINE_CODE` / `QODER_MACHINE_TYPE`，也不注入 `QODER_RUNTIME_INFO` / `QODER_UMID_*`，否则会复用账号1 的设备身份。首次运行会生成账号2 自己的 `qoder_machine_id`，后续由独立 cache 恢复；主机名固定为 `qoder-account2-actions`。官方 UMID 生成的 `machineToken` / `machineCode` / `machineType` 仍由组件按账号与运行环境产生，可能随上游策略轮换，不能把 cache 理解为整套设备指纹永久不变。
 

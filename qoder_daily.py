@@ -1572,27 +1572,31 @@ def main():
         apply_store(account)
         log("👤 [%d] %s [%s] token=%s" % (index, account["note"],
             REGIONS[account["region"]]["label"], mask(account["access"])))
+        # 报告用备注名标识；默认备注就是「账号N」时不再重复拼上序号。
+        label = account["note"]
+        if not (label.startswith("账号") or label.startswith("国际版账号")) or not label[-1:].isdigit():
+            label = "账号%d %s" % (index, label)
         if REFRESH_ONLY:
             try:
                 refresh_account(account)
-                report.append("账号%d %s: ✅ token 续期成功" % (index, account["note"]))
+                report.append("%s: ✅ token 续期成功" % label)
             except Exception as error:
-                report.append("账号%d %s: ❌ token 续期失败: %s" % (index, account["note"], error))
+                report.append("%s: ❌ token 续期失败: %s" % (label, error))
             continue
         try:
             success, message = do_checkin(account)
             icon = "✅" if success else "ℹ️"
             log("   %s %s" % (icon, message))
-            report.append("账号%d %s: %s %s" % (index, account["note"], icon, message))
+            report.append("%s: %s %s" % (label, icon, message))
             total_gain = total_gain or success
             pro_ok, pro_new, pro_message = do_pro_upgrade(account)
             pro_icon = "✅" if pro_ok and pro_new else ("ℹ️" if pro_ok else "❌")
             log("   %s %s" % (pro_icon, pro_message))
-            report.append("账号%d %s: %s %s" % (index, account["note"], pro_icon, pro_message))
+            report.append("%s: %s %s" % (label, pro_icon, pro_message))
             total_gain = total_gain or (pro_ok and pro_new)
         except Exception as error:
             log("   ❌ 异常: %s" % error)
-            report.append("账号%d %s: ❌ %s" % (index, account["note"], error))
+            report.append("%s: ❌ %s" % (label, error))
         time.sleep(1.5)
 
     summary = "🧭 Qoder 签到报告\n" + "\n".join(report) + "\n🕐 " + time.strftime("%Y-%m-%d %H:%M")
