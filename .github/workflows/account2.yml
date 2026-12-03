@@ -95,7 +95,7 @@ jobs:
         run: |
           mkdir -p .qoder-cache
           files=""
-          for f in qoder_tokens.json qoder_machine_id; do
+          for f in qoder_tokens.json qoder_machine_id qoder_zero_streak.json; do
             if [ -f "$f" ]; then files="$files $f"; fi
           done
           if [ -n "$files" ]; then

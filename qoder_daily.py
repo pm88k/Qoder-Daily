@@ -104,6 +104,10 @@ SASH_USER_AGENT = "Qoder"
 STORE_FILE = os.path.join(SCRIPT_DIR, "qoder_tokens.json")
 CN_TZ = timezone(timedelta(hours=8))
 ONE_DAY_MS = 24 * 60 * 60 * 1000
+# 连续零收益告警：正常 1 天没收益是活动已领完，连续多天多半是 token 或接口坏了。
+ZERO_STREAK_FILE = os.path.join(SCRIPT_DIR, "qoder_zero_streak.json")
+ZERO_STREAK_ALERT_DAYS = 3
+ZERO_STREAK_REPEAT_DAYS = 7
 CLAIM_FAILURE_TEXT = {
     "REDEMPTION_CODE_OUT_OF_STOCK": "今日名额已发完，等待下一轮",
     "SAME_PERSON_ALREADY_CLAIMED": "同一设备身份下的其他账号已领取",
@@ -1504,6 +1508,49 @@ def notify_all(title, content):
         log("（未配置推送渠道，本次只记录日志）")
 
 
+# ---------- 连续零收益看门狗 ----------
+
+def _load_zero_streak():
+    try:
+        with open(ZERO_STREAK_FILE, encoding="utf-8") as handle:
+            data = json.load(handle)
+        days = int(data.get("days") or 0)
+        last_day = str(data.get("lastDay") or "")
+        return max(days, 0), last_day
+    except Exception:
+        return 0, ""
+
+
+def _save_zero_streak(days, last_day):
+    try:
+        with open(ZERO_STREAK_FILE, "w", encoding="utf-8") as handle:
+            json.dump({"days": days, "lastDay": last_day}, handle, ensure_ascii=False)
+    except Exception as error:
+        log("   零收益计数写入失败：%s" % error)
+
+
+def reset_zero_streak():
+    """本轮有进账，清零连续零收益计数。"""
+    if os.path.exists(ZERO_STREAK_FILE):
+        _save_zero_streak(0, "")
+        log("   🔄 连续零收益计数已清零")
+
+
+def bump_zero_streak():
+    """记录一次零收益，返回当前连续天数。
+
+    同一天多次运行（多点 cron 兜底）只算一天，避免中午跑 5 次就把
+    「连续 3 天」凑满；当天首次零收益才 +1。
+    """
+    today = datetime.now(CN_TZ).strftime("%Y-%m-%d")
+    days, last_day = _load_zero_streak()
+    if last_day == today:
+        return days
+    days += 1
+    _save_zero_streak(days, today)
+    return days
+
+
 # ---------- 账号解析与主流程 ----------
 
 def looks_like_token(value):
@@ -1604,10 +1651,28 @@ def main():
     if REFRESH_ONLY or NO_NOTIFY:
         return
     # 只有本轮确有进账（签到成功或 Pro 包新领）才推送，避免每天刷无收益邮件。
-    if not total_gain:
+    if total_gain:
+        reset_zero_streak()
+        notify_all("🧭 Qoder 签到报告", summary)
+        return
+    # 连续零收益是 token 过期 / 接口变更的信号，必须留一条人工可见的告警。
+    days = bump_zero_streak()
+    if days is None:
         log("（本轮无新增收益，跳过推送）")
         return
-    notify_all("🧭 Qoder 签到报告", summary)
+    if days < ZERO_STREAK_ALERT_DAYS:
+        log("（本轮无新增收益，连续 %d 天，未到 %d 天告警线，跳过推送）"
+            % (days, ZERO_STREAK_ALERT_DAYS))
+        return
+    if (days - ZERO_STREAK_ALERT_DAYS) % ZERO_STREAK_REPEAT_DAYS != 0:
+        log("（本轮无新增收益，连续 %d 天，告警已发过，本次跳过）" % days)
+        return
+    notify_all("⚠️ Qoder 连续 %d 天没有收益" % days, (
+        "已连续 %d 天没有领到任何积分，可能是 token 过期、账号异常或上游接口变更。\n\n"
+        "本轮报告：\n%s\n\n"
+        "处理建议：重新跑一次 qoder_login.py 授权，或到 Actions 页面查看运行日志。"
+        % (days, summary)
+    ))
 
 
 if __name__ == "__main__":

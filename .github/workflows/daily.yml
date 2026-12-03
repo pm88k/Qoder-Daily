@@ -22,6 +22,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 保活：public 仓库连续 60 天无提交，GitHub 会静默停用全部 schedule，
+  # 而停用后保活自己也不会再跑，形成死锁。这里挂在每次正常运行里，
+  # 只要定时还活着就每 ~25 天推一次标记；与 qoder-trigger 的 dispatch 互为兜底。
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Touch marker when stale
+        run: |
+          set -e
+          FILE=".github/keepalive.txt"
+          LAST=$(cat "$FILE" 2>/dev/null || echo 0)
+          NOW=$(date +%s)
+          if [ "$LAST" != "0" ]; then
+            DAYS=$(( (NOW - LAST) / 86400 ))
+            if [ "$DAYS" -lt 25 ]; then
+              echo "keepalive: ${DAYS} 天前刚提交过，跳过"
+              exit 0
+            fi
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "$NOW" > "$FILE"
+          git add "$FILE"
+          git commit -m "chore: keepalive [skip ci]"
+          git push
+          echo "keepalive: 已提交，重置 60 天计时"
+
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -93,7 +126,7 @@ jobs:
         run: |
           mkdir -p .qoder-cache
           files=""
-          for f in qoder_tokens.json qoder_machine_id; do
+          for f in qoder_tokens.json qoder_machine_id qoder_zero_streak.json; do
             if [ -f "$f" ]; then files="$files $f"; fi
           done
           if [ -n "$files" ]; then

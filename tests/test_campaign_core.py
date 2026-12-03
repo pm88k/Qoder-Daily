@@ -1430,6 +1430,10 @@ class CampaignCoreTests(unittest.TestCase):
             do_checkin=checkin,
             do_pro_upgrade=lambda account: (True, False, "暂无 Pro 升级活动"),
             notify_all=lambda title, content: calls.append(title),
+            reset_zero_streak=lambda: None,
+            bump_zero_streak=lambda: 1,
+            ZERO_STREAK_ALERT_DAYS=3,
+            ZERO_STREAK_REPEAT_DAYS=7,
             time=type("Time", (), {
                 "sleep": staticmethod(lambda seconds: None),
                 "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
@@ -1455,6 +1459,10 @@ class CampaignCoreTests(unittest.TestCase):
             do_checkin=lambda account: (True, "签到成功，额度回读 +100"),
             do_pro_upgrade=lambda account: (True, False, "暂无 Pro 升级活动"),
             notify_all=lambda title, content: calls.append((title, content)),
+            reset_zero_streak=lambda: None,
+            bump_zero_streak=lambda: 1,
+            ZERO_STREAK_ALERT_DAYS=3,
+            ZERO_STREAK_REPEAT_DAYS=7,
             time=type("Time", (), {
                 "sleep": staticmethod(lambda seconds: None),
                 "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
@@ -1481,6 +1489,10 @@ class CampaignCoreTests(unittest.TestCase):
             do_checkin=lambda account: (False, "今日已领取"),
             do_pro_upgrade=lambda account: (True, True, "Pro 升级包领取成功，额度回读 +1800"),
             notify_all=lambda title, content: calls.append((title, content)),
+            reset_zero_streak=lambda: None,
+            bump_zero_streak=lambda: 1,
+            ZERO_STREAK_ALERT_DAYS=3,
+            ZERO_STREAK_REPEAT_DAYS=7,
             time=type("Time", (), {
                 "sleep": staticmethod(lambda seconds: None),
                 "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
@@ -1489,6 +1501,76 @@ class CampaignCoreTests(unittest.TestCase):
         module["main"]()
         self.assertEqual(1, len(calls))
         self.assertIn("+1800", calls[0][1])
+
+
+    def _run_main_no_gain(self, days):
+        """零收益场景：注入连续天数，返回实际发出的通知列表。"""
+        calls = []
+        module = load_functions(
+            "main",
+            ONLY=None, REFRESH_ONLY=False, NO_NOTIFY=False,
+            os=type("OS", (), {"environ": {"QODER_TOKENS": "dt-token"}})(),
+            sys=type("Sys", (), {"argv": []})(),
+            parse_accounts=lambda raw, region="cn": [
+                {"note": "账号2", "region": "cn", "access": "dt-token", "refresh": "", "uid": ""}],
+            apply_store=lambda account: None,
+            log=lambda message: None,
+            mask=lambda value: value,
+            REGIONS={"cn": {"label": "中国版"}},
+            do_checkin=lambda account: (False, "今日已领取"),
+            do_pro_upgrade=lambda account: (True, False, "暂无 Pro 升级活动"),
+            reset_zero_streak=lambda: None,
+            bump_zero_streak=lambda: days,
+            ZERO_STREAK_ALERT_DAYS=3,
+            ZERO_STREAK_REPEAT_DAYS=7,
+            notify_all=lambda title, content: calls.append((title, content)),
+            time=type("Time", (), {
+                "sleep": staticmethod(lambda seconds: None),
+                "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
+            }),
+        )
+        module["main"]()
+        return calls
+
+    def test_no_gain_stays_silent_under_threshold(self):
+        for days in (0, 1, 2):
+            self.assertEqual([], self._run_main_no_gain(days), "第 %d 天不该告警" % days)
+
+    def test_no_gain_alerts_at_threshold(self):
+        calls = self._run_main_no_gain(3)
+        self.assertEqual(1, len(calls))
+        self.assertIn("连续 3 天", calls[0][0])
+
+    def test_no_gain_alert_repeats_every_seven_days(self):
+        self.assertEqual(1, len(self._run_main_no_gain(3)))
+        self.assertEqual([], self._run_main_no_gain(4))
+        self.assertEqual([], self._run_main_no_gain(9))
+        self.assertEqual(1, len(self._run_main_no_gain(10)))
+        self.assertEqual(1, len(self._run_main_no_gain(17)))
+
+    def test_zero_streak_counts_once_per_day(self):
+        import tempfile
+        handle = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
+        handle.close()
+        path = handle.name
+        fix = datetime(2026, 12, 3, 10, 5)
+        try:
+            module = load_functions(
+                "_load_zero_streak", "_save_zero_streak", "bump_zero_streak",
+                "reset_zero_streak",
+                os=__import__("os"), json=json,
+                ZERO_STREAK_FILE=path,
+                datetime=type("DT", (), {"now": staticmethod(lambda tz: fix)}),
+                CN_TZ=object(), log=lambda message: None,
+            )
+            module["_save_zero_streak"](2, "2026-12-02")
+            # 同一天多次运行不应该累加，否则中午多点兜底会误触发告警
+            self.assertEqual(3, module["bump_zero_streak"]())
+            self.assertEqual(3, module["bump_zero_streak"]())
+            module["reset_zero_streak"]()
+            self.assertEqual((0, ""), module["_load_zero_streak"]())
+        finally:
+            __import__("os").unlink(path)
 
 
 if __name__ == "__main__":
