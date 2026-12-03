@@ -1410,5 +1410,86 @@ class CampaignCoreTests(unittest.TestCase):
         self.assertNotIn("重新登录", error)
 
 
+    def test_main_skips_notify_when_no_gain(self):
+        calls = []
+
+        def checkin(account):
+            return False, "今日已领取"
+
+        module = load_functions(
+            "main",
+            ONLY=None, REFRESH_ONLY=False, NO_NOTIFY=False,
+            os=type("OS", (), {"environ": {"QODER_TOKENS": "dt-token"}})(),
+            sys=type("Sys", (), {"argv": []})(),
+            parse_accounts=lambda raw, region="cn": [
+                {"note": "a", "region": "cn", "access": "dt-token", "refresh": "", "uid": ""}],
+            apply_store=lambda account: None,
+            log=lambda message: None,
+            mask=lambda value: value,
+            REGIONS={"cn": {"label": "中国版"}},
+            do_checkin=checkin,
+            do_pro_upgrade=lambda account: (True, False, "暂无 Pro 升级活动"),
+            notify_all=lambda title, content: calls.append(title),
+            time=type("Time", (), {
+                "sleep": staticmethod(lambda seconds: None),
+                "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
+            }),
+        )
+        module["main"]()
+        self.assertEqual([], calls)
+
+    def test_main_notifies_only_when_claimed(self):
+        calls = []
+
+        module = load_functions(
+            "main",
+            ONLY=None, REFRESH_ONLY=False, NO_NOTIFY=False,
+            os=type("OS", (), {"environ": {"QODER_TOKENS": "dt-token"}})(),
+            sys=type("Sys", (), {"argv": []})(),
+            parse_accounts=lambda raw, region="cn": [
+                {"note": "a", "region": "cn", "access": "dt-token", "refresh": "", "uid": ""}],
+            apply_store=lambda account: None,
+            log=lambda message: None,
+            mask=lambda value: value,
+            REGIONS={"cn": {"label": "中国版"}},
+            do_checkin=lambda account: (True, "签到成功，额度回读 +100"),
+            do_pro_upgrade=lambda account: (True, False, "暂无 Pro 升级活动"),
+            notify_all=lambda title, content: calls.append((title, content)),
+            time=type("Time", (), {
+                "sleep": staticmethod(lambda seconds: None),
+                "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
+            }),
+        )
+        module["main"]()
+        self.assertEqual(1, len(calls))
+        self.assertIn("+100", calls[0][1])
+
+    def test_main_notifies_on_new_pro_package(self):
+        calls = []
+
+        module = load_functions(
+            "main",
+            ONLY=None, REFRESH_ONLY=False, NO_NOTIFY=False,
+            os=type("OS", (), {"environ": {"QODER_TOKENS": "dt-token"}})(),
+            sys=type("Sys", (), {"argv": []})(),
+            parse_accounts=lambda raw, region="cn": [
+                {"note": "a", "region": "cn", "access": "dt-token", "refresh": "", "uid": ""}],
+            apply_store=lambda account: None,
+            log=lambda message: None,
+            mask=lambda value: value,
+            REGIONS={"cn": {"label": "中国版"}},
+            do_checkin=lambda account: (False, "今日已领取"),
+            do_pro_upgrade=lambda account: (True, True, "Pro 升级包领取成功，额度回读 +1800"),
+            notify_all=lambda title, content: calls.append((title, content)),
+            time=type("Time", (), {
+                "sleep": staticmethod(lambda seconds: None),
+                "strftime": staticmethod(lambda fmt: "2026-12-03 10:05"),
+            }),
+        )
+        module["main"]()
+        self.assertEqual(1, len(calls))
+        self.assertIn("+1800", calls[0][1])
+
+
 if __name__ == "__main__":
     unittest.main()

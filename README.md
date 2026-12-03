@@ -6,7 +6,7 @@
 
 **Qoder 中国版 / 国际版每日奖励领取工具，支持设备授权登录、双地区 UMID、多账号与 Token 轮换恢复。**
 
-> 当前版本：**v1.0.25**（2026-12-03） · 最新更新：修复 GitHub 定时被延迟到 10:00 前导致的连续漏签，补拉窗口放宽到实例全程
+> 当前版本：**v1.0.26**（2026-12-03） · 最新更新：推送改为「有收益才通知」，无收益轮次只写日志
 
 [简体中文](README.md) · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
@@ -220,7 +220,7 @@ QODER_WINDOW_RETRY_GAP: "90"
 | 变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `QODER_WINDOW_RETRY` | `1` | 实例有效期内（10:00-次日 09:59）活动未下发时是否补拉。 |
-| `QODER_WINDOW_RETRY_MAX` | `6` | 最多尝试次数，脚本内部上限为 6。 |
+| `QODER_WINDOW_RETRY_MAX` | `6` | 最多尝试次数，脚本内部上限现在为 24。 |
 | `QODER_WINDOW_RETRY_GAP` | `600` | 两次尝试间隔秒数。 |
 | `QODER_CACHE_KEY` | 无 | 仅 workflow 使用，加密 Actions token 状态。 |
 | `QODER_PROXY` | 系统 / 环境代理 | 仅 `qoder_login.py` 使用；显式指定 `http://` / `https://` 代理，覆盖系统或环境代理。 |
@@ -230,7 +230,10 @@ QODER_WINDOW_RETRY_GAP: "90"
 | `DINGTALK_WEBHOOK` / `DINGTALK_SECRET` | 无 | 钉钉 webhook 与加签密钥。 |
 
 > [!NOTE]
-> 脚本会把 `QODER_WINDOW_RETRY_MAX` 限制在 `1..6`。workflow 中写 `16`，最终仍受脚本的 6 次上限约束。
+> 脚本会把 `QODER_WINDOW_RETRY_MAX` 限制在 `1..24`。
+
+> [!IMPORTANT]
+> **推送只在有收益时发生。** 只有本轮确实签到成功（额度回读增加）或新领到 Pro 升级包，才会通过已配置的渠道推送报告；“今日已领取”“窗口未开”“无活动行”“领取失败”等无收益轮次只写运行日志，不发邮件 / 消息。
 
 ## ⌨️ 命令行参数
 
@@ -347,7 +350,7 @@ python qoder_login.py --region global
 
 ## 📦 版本与发布
 
-- 当前发布版：`v1.0.25`（2026-12-03，修复定时被延迟到 10:00 前导致的漏签）。
+- 当前发布版：`v1.0.26`（2026-12-03，推送改为有收益才通知）。
 - 历史版本保留在 [Releases](https://github.com/L0NE-6/Qoder-Daily/releases)。
 - 每个 Release 附带完整包、单文件脚本与 `SHA256SUMS.txt`。
 - 更新记录见 [CHANGELOG.md](CHANGELOG.md)。

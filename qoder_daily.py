@@ -57,6 +57,9 @@ QODER_WINDOW_RETRY  【可选】10:00 开窗后若活动未下发则继续补拉
    python qoder_daily.py --refresh-only  只刷新 token（结果存入 qoder_tokens.json）
    python qoder_daily.py --no-notify     不推送
 
+   📮 推送策略：只有本轮确实有进账（签到成功或新领 Pro 包）才推送；
+      已领取、未开窗、无活动等无收益轮次只写日志，不发消息。
+
 📄 依赖：requests
 """
 import base64
@@ -1562,6 +1565,7 @@ def main():
     log("👥 账号数: %d（中国版 %d / 国际版 %d）" % (len(accounts), cn_total, len(accounts) - cn_total))
 
     report = []
+    total_gain = False
     for index, account in enumerate(accounts, 1):
         if ONLY and index != ONLY:
             continue
@@ -1580,10 +1584,12 @@ def main():
             icon = "✅" if success else "ℹ️"
             log("   %s %s" % (icon, message))
             report.append("账号%d %s: %s %s" % (index, account["note"], icon, message))
+            total_gain = total_gain or success
             pro_ok, pro_new, pro_message = do_pro_upgrade(account)
             pro_icon = "✅" if pro_ok and pro_new else ("ℹ️" if pro_ok else "❌")
             log("   %s %s" % (pro_icon, pro_message))
             report.append("账号%d %s: %s %s" % (index, account["note"], pro_icon, pro_message))
+            total_gain = total_gain or (pro_ok and pro_new)
         except Exception as error:
             log("   ❌ 异常: %s" % error)
             report.append("账号%d %s: ❌ %s" % (index, account["note"], error))
@@ -1591,8 +1597,13 @@ def main():
 
     summary = "🧭 Qoder 签到报告\n" + "\n".join(report) + "\n🕐 " + time.strftime("%Y-%m-%d %H:%M")
     log(summary)
-    if not NO_NOTIFY and not REFRESH_ONLY:
-        notify_all("🧭 Qoder 签到报告", summary)
+    if REFRESH_ONLY or NO_NOTIFY:
+        return
+    # 只有本轮确有进账（签到成功或 Pro 包新领）才推送，避免每天刷无收益邮件。
+    if not total_gain:
+        log("（本轮无新增收益，跳过推送）")
+        return
+    notify_all("🧭 Qoder 签到报告", summary)
 
 
 if __name__ == "__main__":
