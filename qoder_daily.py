@@ -47,7 +47,9 @@
    SMTP_USER       发件邮箱，如 xxx@qq.com（可选）
    SMTP_PASS       邮箱授权码/密码（可选）
    SMTP_TO         收件邮箱，多个用逗号分隔；留空则等于 SMTP_USER（可选）
-QODER_WINDOW_RETRY  【可选】10:00-11:00 CST 内暂未下发时按 10 分钟重试（默认 1）
+QODER_WINDOW_RETRY  【可选】10:00 开窗后若活动未下发则继续补拉（默认 1）
+   QODER_WINDOW_RETRY_MAX  【可选】最多补拉次数（默认 6）
+   QODER_WINDOW_RETRY_GAP  【可选】每次补拉间隔秒数（默认 600）
 
 ⌨️ 命令
    python qoder_daily.py                 正常签到
@@ -1095,12 +1097,18 @@ def daily_window_retry_enabled():
 
 def daily_window_active():
     now = datetime.now(CN_TZ)
-    # 官方窗口 10:00 开启；上游可能延迟到 11:00 前才下发，重试窗口同步放宽到 1 小时。
-    return now.hour == 10
+    # 官方实例 10:00（UTC+8）开启并持续到次日 09:59。
+    # GitHub schedule 常被延迟数小时，补拉窗口放宽到当天 23:59，
+    # 只要还处在同一实例内就继续尝试，避免整天空跑。
+    return 10 <= now.hour <= 23
 
 
 def daily_before_reset():
-    """Today's Qoder reward instance starts at 10:00 UTC+8."""
+    """Today's Qoder reward instance starts at 10:00 UTC+8.
+
+    10:00 前仍属于昨天的实例；此时不再直接跳过，交由活动行的
+    startAt/endAt 判定是否还能补领（幂等 claim，已领则返回 replayed）。
+    """
     return datetime.now(CN_TZ).hour < 10
 
 
@@ -1172,11 +1180,10 @@ def claim_campaign(account, campaign_id):
 
 
 def do_checkin(account):
-    if daily_before_reset():
-        return False, (
-            "Qoder 今日奖励实例 10:00（UTC+8）才刷新，"
-            "当前不会请求上一实例；请在 10:05 后重跑"
-        )
+    # 10:00 前属于上一实例（持续到今日 09:59）。GitHub 定时任务可能被延迟到
+    # 凌晨才跑，此时上一实例仍然有效；照常拉活动列表并按 startAt/endAt 判定，
+    # 既能补领上一实例，也不会误报今日已签（claim 幂等）。
+    before_window = daily_before_reset()
     rows, response, risk_note, error = fetch_campaign_rows(account)
     if error:
         return False, error
@@ -1185,7 +1192,7 @@ def do_checkin(account):
     if (target is None and not claimed and daily_window_retry_enabled()
             and daily_window_active()):
         try:
-            max_attempts = min(6, max(1, int(_env("QODER_WINDOW_RETRY_MAX") or "6")))
+            max_attempts = min(24, max(1, int(_env("QODER_WINDOW_RETRY_MAX") or "6")))
         except ValueError:
             max_attempts = 6
         try:
@@ -1195,7 +1202,7 @@ def do_checkin(account):
         for _attempt in range(max_attempts):
             if not daily_window_active():
                 break
-            log("   ⏳ 10:00 开窗延迟，%d 秒后重试活动列表" % gap)
+            log("   ⏳ 活动未下发，%d 秒后重试活动列表" % gap)
             time.sleep(gap)
             rows, response, risk_note, error = fetch_campaign_rows(account)
             if error:
@@ -1207,6 +1214,12 @@ def do_checkin(account):
     if target is None:
         if claimed:
             return False, "今日已领取"
+        if before_window:
+            return False, (
+                "未领取：当前仍在上一实例内（今日 10:00 UTC+8 才切新实例），"
+                "且上一实例没有可领的活动行（可能已领或已过期）；"
+                "请在 10:05 后重跑领取今日实例"
+            )
         if risk_note:
             region_label = "中国版" if region_key(account.get("region")) == "cn" else "国际版"
             return False, (
@@ -1215,7 +1228,7 @@ def do_checkin(account):
             ) % (risk_note, region_label)
         return False, (
             "上游暂未给该账号下发每日积分活动（官方活动窗口每天 10:00 UTC+8 "
-            "开启；若今天已在客户端领过则活动行会消失），稍后再试"
+            "开启，持续到次日 09:59；若今天已在客户端领过则活动行会消失），稍后再试"
         )
 
     campaign_id = campaign_id_of(target)

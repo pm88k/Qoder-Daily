@@ -6,9 +6,12 @@ on:
   # 北京时间 每天 10:05（活动 10:00 开窗）
   # GitHub cron is unreliable (delays/skips); add several offset slots so we
   # definitely fire once daily. Check-in is idempotent (no double claim).
-  # Offset by 10 min from the trigger repo's slots to avoid concurrency.
+  # 2026-12 实测：只排 10:15-11:55 时，GitHub 把当天全部 schedule 延后到
+  # 10:00 之前或直接跳过，导致连续漏签。这里把槽位铺满北京时间 10:00-23:00，
+  # 脚本在实例内（10:00-次日 09:59）都幂等，多跑只会回报“今日已领取”。
   schedule:
-    - cron: "15,35,55 2,3 * * *"
+    - cron: "5 2 * * *"      # 10:05 CST 首跑（开窗后 5 分钟）
+    - cron: "25 2,3,5,7,9,11,13,15 * * *"  # 10:25 / 11:25-23:25 每 2 小时兜底
   workflow_dispatch:
 
 permissions:

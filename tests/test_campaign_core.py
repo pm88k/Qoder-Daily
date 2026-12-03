@@ -874,18 +874,67 @@ class CampaignCoreTests(unittest.TestCase):
         self.assertIn("待确认", message)
         self.assertIn("100 credits", message)
 
-    def test_before_daily_instance_stops_before_http(self):
+    def test_before_ten_still_claims_previous_instance(self):
+        # GitHub 定时任务常被延迟到凌晨；此时上一实例（持续到今日 09:59）仍可补领，
+        # 不能像旧版那样在 10:00 前直接跳过、导致整天空跑。
+        now_ms = time.time() * 1000
+        row = {
+            "campaignId": "daily-prev-instance",
+            "campaignKey": "act-daily-prev",
+            "actionType": "CLAIM_BENEFIT",
+            "claimStatus": "CLAIMABLE",
+            "title": "每日签到",
+            "startAt": now_ms - 3600 * 1000,
+            "endAt": now_ms + 3600 * 1000,
+            "benefit": {"kind": "CREDITS", "amount": 100},
+        }
+        calls = []
+
+        def claim(account, campaign_id):
+            calls.append(campaign_id)
+            return FakeResponse(200, {"status": "CLAIMED", "replayed": False})
+
+        module = load_functions(
+            "first_text", "amount_of", "campaign_benefit",
+            "campaign_title", "campaign_time_ms", "campaign_scope_is_limited",
+            "campaign_is_daily", "campaign_is_active", "campaign_id_of",
+            "pick_daily_campaign", "claim_response_verdict", "do_checkin",
+            ONE_DAY_MS=24 * 60 * 60 * 1000,
+            datetime=datetime, CN_TZ=None, math=__import__("math"),
+            CLAIM_FAILURE_TEXT={},
+            fetch_campaign_rows=lambda account: (
+                [row], FakeResponse(), None, ""),
+            daily_window_retry_enabled=lambda: False,
+            daily_window_active=lambda: False,
+            daily_before_reset=lambda: True,
+            quota_total_remaining=_quota_sequence([100, 200]),
+            claim_campaign=claim,
+            json_of=lambda response: response.payload,
+            time=type("Time", (), {
+                "sleep": staticmethod(lambda seconds: None),
+                "time": staticmethod(time.time),
+            }),
+        )
+        ok, message = module["do_checkin"]({"region": "cn"})
+        self.assertTrue(ok)
+        self.assertIn("+100", message)
+        self.assertEqual(["daily-prev-instance"], calls)
+
+    def test_before_ten_without_row_reports_previous_instance(self):
         def unexpected(*args, **kwargs):
-            raise AssertionError("before 10:00 must not request campaigns")
+            raise AssertionError("no retry loop expected outside window")
 
         module = load_functions(
             "do_checkin",
             daily_before_reset=lambda: True,
-            fetch_campaign_rows=unexpected,
+            daily_window_retry_enabled=lambda: True,
+            daily_window_active=lambda: False,
+            fetch_campaign_rows=lambda account: ([], FakeResponse(), None, ""),
+            pick_daily_campaign=lambda rows: (None, False),
         )
         ok, message = module["do_checkin"]({"region": "cn"})
         self.assertFalse(ok)
-        self.assertIn("10:00", message)
+        self.assertIn("上一实例", message)
         self.assertIn("10:05", message)
         self.assertNotEqual("今日已领取", message)
 
@@ -1054,7 +1103,8 @@ class CampaignCoreTests(unittest.TestCase):
             "daily_window_active", datetime=FakeDateTime, CN_TZ=object())
         for hour, minute, expected in (
                 (9, 59, False), (10, 0, True), (10, 30, True),
-                (10, 59, True), (11, 0, False)):
+                (10, 59, True), (11, 0, True), (15, 30, True),
+                (23, 59, True)):
             FakeDateTime.current = type("Now", (), {"hour": hour, "minute": minute})()
             self.assertEqual(expected, module["daily_window_active"]())
 

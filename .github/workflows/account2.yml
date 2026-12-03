@@ -16,7 +16,10 @@ name: Qoder Daily (Account 2)
 
 on:
   schedule:
-    - cron: "5 2 * * *"
+    # 与 daily.yml 同样的教训：单一 10:05 槽位一旦被 GitHub 延迟/跳过就整天漏签。
+    # 账号1 的 cron 只排到 23:25，账号2 错开 10 分钟，覆盖到 23:35 CST。
+    - cron: "15 2 * * *"
+    - cron: "35 2,3,5,7,9,11,13,15 * * *"
   workflow_dispatch:
 
 permissions:

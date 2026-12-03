@@ -6,7 +6,7 @@
 
 **Qoder 中国版 / 国际版每日奖励领取工具，支持设备授权登录、双地区 UMID、多账号与 Token 轮换恢复。**
 
-> 当前版本：**v1.0.24**（2026-11-17） · 最新更新：登录工具支持系统代理与 `QODER_PROXY`，网络重置时立即给出处理路径
+> 当前版本：**v1.0.25**（2026-12-03） · 最新更新：修复 GitHub 定时被延迟到 10:00 前导致的连续漏签，补拉窗口放宽到实例全程
 
 [简体中文](README.md) · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
@@ -57,7 +57,7 @@
 - **地区隔离设备身份**：中国版读取 Qoder CN / `qoderclicn`，国际版读取 Qoder / `qodercli`；客户端组件使用环境 `3`，CLI / 下载组件使用环境 `4`。
 - **国际版 UID 两段拉取**：先无风控头读取活动列表 UID，再生成对应 UMID 身份并二次拉取。
 - **每日活动语义分类**：按 Credits、标题和模型作用域识别签到，排除 Sonus、SOTA 与限定模型权益。
-- **开窗补拉**：默认在北京时间 10:00-11:00 内每 10 分钟检查，最多 6 次。
+- **开窗补拉**：默认在实例有效期内（10:00 至次日 09:59）每 10 分钟检查，最多 6 次；10:00 前也照常请求，可补领尚未过期的上一实例。
 - **Token 轮换恢复**：refresh_token 轮换后写入本地状态；Actions 可再用 `QODER_CACHE_KEY` 加密缓存。
 - **额度类 403 分流**：区分额度耗尽、每日计费上限和真实登录失效。
 - **Pro 活动谨慎领取**：只在 campaigns 实际发现或只读 reward 核对面值后才 claim。
@@ -127,7 +127,7 @@ access_token|refresh_token
 5 10 * * *
 ```
 
-青龙使用面板本地时间。活动每日 10:00 开窗，10:05 首次检查可以避开边界；暂未下发时脚本会在窗口内继续补拉。
+青龙使用面板本地时间。活动每日 10:00 开窗并持续到次日 09:59，10:05 首次检查可以避开边界；暂未下发时脚本会在实例内继续补拉。
 
 ## 🚀 GitHub Actions
 
@@ -147,10 +147,11 @@ access_token|refresh_token
 
 ```yaml
 schedule:
-  - cron: "5 2 * * *"
+  - cron: "5 2 * * *"                    # 10:05 CST
+  - cron: "25 2,3,5,7,9,11,13,15 * * *"  # 10:25 / 11:25-23:25 兜底
 ```
 
-该 cron 使用 UTC，对应北京时间每天 10:05。Fork 后若 scheduled workflow 默认停用，需要在 Actions 页面启用；GitHub 的 schedule 只从默认分支运行。
+该 cron 使用 UTC，对应北京时间每天 10:05 首跑，并在 10:25、11:25-23:25 每两小时兜底一次。GitHub 的 schedule 是尽力而为的：2026-12 曾出现当天槽位被整体延后或跳过，只靠 10:05 单点会整天漏签。签到是幂等的，多跑只会回报“今日已领取”。Fork 后若 scheduled workflow 默认停用，需要在 Actions 页面启用；GitHub 的 schedule 只从默认分支运行。
 
 ### 多账号：账号2 用独立工作流
 
@@ -218,7 +219,7 @@ QODER_WINDOW_RETRY_GAP: "90"
 
 | 变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `QODER_WINDOW_RETRY` | `1` | 10:00-11:00 CST 内是否补拉。 |
+| `QODER_WINDOW_RETRY` | `1` | 实例有效期内（10:00-次日 09:59）活动未下发时是否补拉。 |
 | `QODER_WINDOW_RETRY_MAX` | `6` | 最多尝试次数，脚本内部上限为 6。 |
 | `QODER_WINDOW_RETRY_GAP` | `600` | 两次尝试间隔秒数。 |
 | `QODER_CACHE_KEY` | 无 | 仅 workflow 使用，加密 Actions token 状态。 |
@@ -346,7 +347,7 @@ python qoder_login.py --region global
 
 ## 📦 版本与发布
 
-- 当前发布版：`v1.0.24`（2026-11-17，登录工具代理支持与网络故障快速退出）。
+- 当前发布版：`v1.0.25`（2026-12-03，修复定时被延迟到 10:00 前导致的漏签）。
 - 历史版本保留在 [Releases](https://github.com/L0NE-6/Qoder-Daily/releases)。
 - 每个 Release 附带完整包、单文件脚本与 `SHA256SUMS.txt`。
 - 更新记录见 [CHANGELOG.md](CHANGELOG.md)。

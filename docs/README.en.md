@@ -16,7 +16,7 @@ The companion `qoder_login.py` uses the official device authorization flow. Conf
 
 - Claims only campaigns classified as daily Credits; model-scoped, Sonus and SOTA benefits are excluded.
 - Separates Qoder CN / `qoderclicn` identity from Qoder / `qodercli` identity.
-- Retries during the 10:00-11:00 Beijing time campaign window.
+- Retries throughout the daily instance (10:00 until 09:59 the next day).
 - Rotates refresh tokens and restores state across runs.
 - Distinguishes quota exhaustion, daily billing limits, and invalid sessions.
 - Claims a Pro campaign only when it is actually discovered and its value can be checked.
