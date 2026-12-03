@@ -5,9 +5,9 @@ name: Qoder Daily (Account 2)
 #
 # 首次使用：
 #   1. Settings -> Secrets and variables -> Actions 新建：
-#        QODER_GLOBAL_TOKENS_2 = 备注|dt-...|drt-...
+#        QODER_CN_TOKENS_2    = 备注|dt-...|drt-...（中国版账号2；国际版账号用 QODER_GLOBAL_TOKENS_2）
 #        QODER_CACHE_KEY      = 任意长随机串（加密持久化设备身份，可与其他工作流复用）
-#   2. 本工作流每天北京时间 10:05 自动运行，也可在 Actions 页手动 Run workflow。
+#   2. 本工作流每天北京时间 10:15 自动运行，也可在 Actions 页手动 Run workflow。
 #
 # 注意：这里刻意不注入 QODER_MACHINE_TOKEN / MACHINE_CODE / MACHINE_TYPE，
 # 也不注入 QODER_RUNTIME_INFO / QODER_UMID_*；否则会复用账号1 的设备身份。
@@ -72,7 +72,8 @@ jobs:
 
       - name: Run Qoder Daily (account 2)
         env:
-          QODER_GLOBAL_TOKENS: ${{ secrets.QODER_GLOBAL_TOKENS_2 }}
+          # 账号2 是中国版：走 QODER_TOKENS，不能被 QODER_GLOBAL_TOKENS 误判成国际版域名。
+          QODER_TOKENS: ${{ secrets.QODER_CN_TOKENS_2 || secrets.QODER_GLOBAL_TOKENS_2 }}
           PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
           BARK_URL: ${{ secrets.BARK_URL }}
           WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
