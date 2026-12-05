@@ -97,6 +97,10 @@ REGIONS = {
 CAMPAIGNS_PATH = "/sash/api/v1/me/campaigns"
 CAMPAIGN_REWARD_PATH = "/sash/api/v1/me/campaigns/%s/reward"
 QUOTA_USAGE_PATH = "/api/v2/quota/usage"
+# 官方自 2026-11-19 10:00（UTC+8）起，每日 100 Credits 只对 Pro 试用期与
+# 个人付费订阅开放；免费档服务端直接不下发活动行。用套餐接口区分
+# 「活动还没下发」和「本来就没资格」，避免对无资格账号白等一整天。
+USER_PLAN_PATH = "/api/v2/user/plan"
 DEVICE_REFRESH_PATH = "/api/v1/deviceToken/refresh"
 JOB_REFRESH_PATH = "/api/v1/jobToken/refresh"
 SASH_CLIENT_TYPE = "10"
@@ -1029,6 +1033,53 @@ def fetch_campaign_reward(account, campaign_id):
     return {"kind": kind, "amount": amount}
 
 
+def account_plan(account):
+    """读取账号套餐档位，用于判断是否有资格领每日 100 Credits。
+
+    返回 dict（可能为空）。关键字段：plan_tier_name / is_paid_plan。
+    """
+    headers, _note = risky_sash_headers(account, account.get("uid", ""))
+    try:
+        response = request("GET", account["base"] + USER_PLAN_PATH,
+                           headers=headers, retries=1)
+    except Exception:
+        return {}
+    if response.status_code != 200:
+        return {}
+    payload = json_of(response)
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return {}
+    return data
+
+
+def plan_is_eligible_for_daily(plan):
+    """免费档（体验版）已不再下发每日签到活动。
+
+    返回 True（有资格）/ False（明确免费档，无资格）/ None（无法判断）。
+    """
+    if not isinstance(plan, dict) or not plan:
+        return None
+    tier = first_text(plan.get("plan_tier_name")).strip().lower()
+    paid = plan.get("is_paid_plan")
+    if paid is True:
+        return True
+    if tier == "free":
+        return False
+    if tier in ("trial", "试用版", "免费版", "体验版"):
+        return True
+    return None
+
+
+def daily_eligible_note(plan):
+    tier = first_text(plan.get("plan_tier_name")) or "未知"
+    return (
+        "该账号当前套餐为「%s」，官方自 2026-11-19 起每日 100 Credits 只对 "
+        "Pro 试用期与个人付费订阅（Lite/Pro/Pro+/旗舰版）开放，免费档已不再下发"
+        "签到活动。要恢复签到需升级订阅；已有积分仍在各自有效期内可用"
+    ) % tier
+
+
 def quota_total_remaining(account):
     """读取账户总剩余额度，用于 claim 前后核对真实增量。"""
     headers, _note = risky_sash_headers(account, account.get("uid", ""))
@@ -1195,6 +1246,14 @@ def do_checkin(account):
     if error:
         return False, error
     target, claimed = pick_daily_campaign(rows)
+
+    # 活动列表里完全没有每日签到行时，先分清是「还没下发」还是「本来没资格」：
+    # 免费档从 2026-11-19 起不再下发该活动，白等到 23:59 也不会出现。
+    plan = {}
+    if target is None and not claimed:
+        plan = account_plan(account)
+        if plan_is_eligible_for_daily(plan) is False:
+            return False, daily_eligible_note(plan)
 
     if (target is None and not claimed and daily_window_retry_enabled()
             and daily_window_active()):

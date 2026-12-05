@@ -6,7 +6,7 @@
 
 **Qoder 中国版 / 国际版每日奖励领取工具，支持设备授权登录、双地区 UMID、多账号与 Token 轮换恢复。**
 
-> 当前版本：**v1.0.26**（2026-12-03） · 最新更新：推送改为「有收益才通知」，无收益轮次只写日志
+> 当前版本：**v1.0.28**（2026-12-05） · 最新更新：识别免费档已无签到资格，不再空跑重试；重试强度下调
 
 [简体中文](README.md) · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
@@ -58,6 +58,7 @@
 - **国际版 UID 两段拉取**：先无风控头读取活动列表 UID，再生成对应 UMID 身份并二次拉取。
 - **每日活动语义分类**：按 Credits、标题和模型作用域识别签到，排除 Sonus、SOTA 与限定模型权益。
 - **开窗补拉**：默认在实例有效期内（10:00 至次日 09:59）每 10 分钟检查，最多 6 次；10:00 前也照常请求，可补领尚未过期的上一实例。
+- **套餐资格预检**：官方自 2026-11-19 起仅对 Pro 试用期与个人付费订阅下发每日签到，免费档读套餐接口后直接说明原因并结束，不空跑。
 - **Token 轮换恢复**：refresh_token 轮换后写入本地状态；Actions 可再用 `QODER_CACHE_KEY` 加密缓存。
 - **额度类 403 分流**：区分额度耗尽、每日计费上限和真实登录失效。
 - **Pro 活动谨慎领取**：只在 campaigns 实际发现或只读 reward 核对面值后才 claim。
@@ -189,11 +190,14 @@ QODER_WINDOW_RETRY_GAP=600
 
 ```yaml
 QODER_WINDOW_RETRY: "1"
-QODER_WINDOW_RETRY_MAX: "16"
-QODER_WINDOW_RETRY_GAP: "90"
+QODER_WINDOW_RETRY_MAX: "4"
+QODER_WINDOW_RETRY_GAP: "300"
 ```
 
 两者都是仓库现状。修改脚本默认值不会自动改变 workflow 的环境覆盖。
+
+> [!IMPORTANT]
+> 免费档账号不会进入重试循环。脚本先读 `/api/v2/user/plan`，读到 `plan_tier_name=Free` 且 `is_paid_plan=false` 时直接结束并说明原因，因为它本来就没有签到资格，白等一整天也不会下发。只有套餐档位未知（接口不可用）时才沿用重试。
 
 ### 加密 Token 状态
 
@@ -228,7 +232,7 @@ QODER_WINDOW_RETRY_GAP: "90"
 | 变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `QODER_WINDOW_RETRY` | `1` | 实例有效期内（10:00-次日 09:59）活动未下发时是否补拉。 |
-| `QODER_WINDOW_RETRY_MAX` | `6` | 最多尝试次数，脚本内部上限现在为 24。 |
+| `QODER_WINDOW_RETRY_MAX` | `6` | 最多尝试次数，脚本内部上限为 24；workflow 实配 4。 |
 | `QODER_WINDOW_RETRY_GAP` | `600` | 两次尝试间隔秒数。 |
 | `QODER_CACHE_KEY` | 无 | 仅 workflow 使用，加密 Actions token 状态。 |
 | `QODER_PROXY` | 系统 / 环境代理 | 仅 `qoder_login.py` 使用；显式指定 `http://` / `https://` 代理，覆盖系统或环境代理。 |
@@ -361,7 +365,7 @@ python qoder_login.py --region global
 
 ## 📦 版本与发布
 
-- 当前发布版：`v1.0.26`（2026-12-03，推送改为有收益才通知）。
+- 当前发布版：`v1.0.28`（2026-12-05，识别免费档无签到资格，不再空跑重试）。
 - 历史版本保留在 [Releases](https://github.com/L0NE-6/Qoder-Daily/releases)。
 - 每个 Release 附带完整包、单文件脚本与 `SHA256SUMS.txt`。
 - 更新记录见 [CHANGELOG.md](CHANGELOG.md)。

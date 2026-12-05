@@ -22,8 +22,18 @@ def load_functions(*names, **globals_):
     # Legacy cases only exercise the auth path; quota cases load the real classifier.
     globals_.setdefault("quota_cooldown", lambda response: ("", 0))
     globals_.setdefault("quota_cooldown_message", lambda kind, seconds: "quota")
+    # 套餐资格判定只影响提示文案，未注入时按「未知」处理，不改变原有分支。
+    globals_.setdefault("account_plan", lambda account: {})
+    globals_.setdefault("plan_is_eligible_for_daily", lambda plan: None)
+    globals_.setdefault(
+        "daily_eligible_note",
+        lambda plan: "该账号当前套餐为「%s」，免费档已不再下发签到活动"
+        % (plan.get("plan_tier_name") or "未知"))
     namespace = {"__builtins__": __builtins__, **globals_}
     body = [FUNCTIONS[name] for name in names]
+    # first_text 是纯字符串工具，多个被测函数都会用到，统一带上真实实现。
+    if "first_text" not in namespace:
+        body.insert(0, FUNCTIONS["first_text"])
     module = ast.Module(body=body, type_ignores=[])
     exec(compile(module, str(SOURCE_PATH), "exec"), namespace)
     return namespace
@@ -1571,6 +1581,80 @@ class CampaignCoreTests(unittest.TestCase):
             self.assertEqual((0, ""), module["_load_zero_streak"]())
         finally:
             __import__("os").unlink(path)
+
+
+class DailyEligibilityTests(unittest.TestCase):
+    """免费档自 2026-11-19 起不再下发每日签到，脚本要能一眼分清原因。"""
+
+    def test_free_plan_is_not_eligible(self):
+        module = load_functions("plan_is_eligible_for_daily")
+        plan = {"user_type": "personal_standard", "plan_tier_name": "Free",
+                "is_paid_plan": False}
+        self.assertFalse(module["plan_is_eligible_for_daily"](plan))
+
+    def test_paid_plan_is_eligible(self):
+        module = load_functions("plan_is_eligible_for_daily")
+        for plan in ({"plan_tier_name": "Pro", "is_paid_plan": True},
+                     {"plan_tier_name": "Lite", "is_paid_plan": True},
+                     {"plan_tier_name": "Free", "is_paid_plan": True}):
+            self.assertTrue(module["plan_is_eligible_for_daily"](plan))
+
+    def test_unknown_plan_returns_none(self):
+        module = load_functions("plan_is_eligible_for_daily")
+        self.assertIsNone(module["plan_is_eligible_for_daily"]({}))
+        self.assertIsNone(module["plan_is_eligible_for_daily"]({"plan_tier_name": "Team"}))
+
+    def test_free_plan_short_circuits_without_retry(self):
+        calls = []
+
+        def fetch(account):
+            calls.append(1)
+            return [], FakeResponse(200, {"campaigns": []}), None, ""
+
+        module = load_functions(
+            "do_checkin",
+            daily_before_reset=lambda: False,
+            daily_window_retry_enabled=lambda: True,
+            daily_window_active=lambda: True,
+            fetch_campaign_rows=fetch,
+            pick_daily_campaign=lambda rows: (None, False),
+            account_plan=lambda account: {"plan_tier_name": "Free",
+                                          "is_paid_plan": False},
+            plan_is_eligible_for_daily=lambda plan: False,
+            daily_eligible_note=lambda plan: "免费档已不再下发签到活动",
+            log=lambda message: None,
+        )
+        ok, message = module["do_checkin"]({"region": "cn"})
+        self.assertFalse(ok)
+        self.assertIn("免费档", message)
+        # 只有首次拉取，没有进入重试循环。
+        self.assertEqual(1, len(calls))
+
+    def test_unknown_plan_still_retries(self):
+        calls = []
+
+        def fetch(account):
+            calls.append(1)
+            return [], FakeResponse(200, {"campaigns": []}), None, ""
+
+        module = load_functions(
+            "do_checkin",
+            daily_before_reset=lambda: False,
+            daily_window_retry_enabled=lambda: True,
+            daily_window_active=lambda: True,
+            fetch_campaign_rows=fetch,
+            pick_daily_campaign=lambda rows: (None, False),
+            account_plan=lambda account: {},
+            plan_is_eligible_for_daily=lambda plan: None,
+            log=lambda message: None,
+            time=type("T", (), {"sleep": staticmethod(lambda s: None),
+                                "time": staticmethod(lambda: 0)})(),
+            _env=lambda name: {"QODER_WINDOW_RETRY_MAX": "2",
+                               "QODER_WINDOW_RETRY_GAP": "1"}.get(name),
+        )
+        module["do_checkin"]({"region": "cn"})
+        # 首次 + 2 次重试
+        self.assertEqual(3, len(calls))
 
 
 if __name__ == "__main__":

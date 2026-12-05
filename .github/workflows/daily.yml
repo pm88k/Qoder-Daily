@@ -57,7 +57,7 @@ jobs:
 
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     env:
       TZ: Asia/Shanghai
       QODER_CACHE_KEY: ${{ secrets.QODER_CACHE_KEY }}
@@ -116,8 +116,8 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           SMTP_TO: ${{ secrets.SMTP_TO }}
           QODER_WINDOW_RETRY: "1"
-          QODER_WINDOW_RETRY_MAX: "16"
-          QODER_WINDOW_RETRY_GAP: "90"
+          QODER_WINDOW_RETRY_MAX: "4"
+          QODER_WINDOW_RETRY_GAP: "300"
         run: python qoder_daily.py
 
       # Refresh may succeed before a later request fails; retain rotated tokens.
