@@ -69,14 +69,7 @@ Add these Secrets under **Settings → Secrets and variables → Actions**:
 | `QODERCN_RUNTIME_INFO` / `QODER_RUNTIME_INFO` / `QODER_UMID_PATH` | optional | Component path overrides |
 | Push Secrets | optional | `PUSHPLUS_TOKEN`, `BARK_URL`, `WECOM_WEBHOOK`, `DINGTALK_WEBHOOK`, `DINGTALK_SECRET` |
 
-The bundled workflow is manual-only by default. Run **Actions → Qoder Daily → Run workflow** first. To enable the schedule, uncomment:
-
-```yaml
-schedule:
-  - cron: "5 2 * * *"
-```
-
-The cron uses UTC and equals 10:05 Beijing time. GitHub may disable a fork's scheduled workflow until it is enabled in Actions. A schedule only runs from the repository's default branch.
+The scheduled check-in workflow has been removed. Since 2026-11-19 10:00 (UTC+8) Qoder only grants the daily 100 Credits to Pro trials and paid subscriptions; free plans have no check-in campaign, and the script exits early after reading `plan_tier_name=Free` from `GET /api/v2/user/plan`. Run `python qoder_daily.py` locally or in your own CI. Only the regression tests in `.github/workflows/tests.yml` remain.
 
 ## Token state in Actions
 

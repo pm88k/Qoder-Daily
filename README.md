@@ -132,60 +132,32 @@ access_token|refresh_token
 
 ## 🚀 GitHub Actions
 
-仓库内置 [`.github/workflows/daily.yml`](.github/workflows/daily.yml)，当前默认只保留 `workflow_dispatch` 手动触发。
-
 > [!IMPORTANT]
-> **fork 上的 Actions 可能被 GitHub 整体停用。** 页面会显示
-> 「Workflows are not currently being run on this fork due to the scale of GitHub Actions usage」，
-> 此时 `workflow_dispatch` 与 push 都返回 `422 Actions has been disabled for this repository`，
-> API 的 `PUT .../actions/permissions enabled=true` 和 `PUT .../workflows/{id}/enable` 都会返回成功，
-> 但不会真正生效。这是账号级用量限制，仓库内改配置解不开。
-> 可行做法：把脚本放进一个**私有仓库**（私有仓库的 Actions 不受该限制），
-> 参见 `qoder-trigger` 仓库的 `.github/workflows/trigger.yml`。
+> **本仓库已移除定时签到工作流。** 官方自 2026-11-19 10:00（UTC+8）起，每日 100 Credits
+> 只对 Pro 试用期与个人付费订阅（Lite/Pro/Pro+/旗舰版）下发，免费档不再有签到活动。
+> 免费档调用 `GET /api/v2/user/plan` 可确认套餐为 `Free`，脚本会直接给出说明并结束，
+> 不再空跑重试。仓库目前只保留手动运行入口（`python qoder_daily.py`）与
+> [`.github/workflows/tests.yml`](.github/workflows/tests.yml) 回归测试。
 
-| Secret | 必填 | 说明 |
+如果你确实有付费订阅并想恢复云端定时，可自行新建一个 workflow 调用 `python qoder_daily.py`。
+注意：fork 上的 Actions 可能被 GitHub 整体停用，页面会显示
+「Workflows are not currently being run on this fork due to the scale of GitHub Actions usage」，
+此时 `workflow_dispatch` 与 push 都返回 `422 Actions has been disabled for this repository`，
+API 的 `PUT .../actions/permissions enabled=true` 和 `PUT .../workflows/{id}/enable` 都会返回成功，
+但不会真正生效。这是账号级用量限制，仓库内改配置解不开；可行做法是改用私有仓库承载工作流。
+
+| 变量 | 必填 | 说明 |
 | :--- | :---: | :--- |
 | `QODER_TOKENS` | 中国版必填 | 中国版账号。 |
 | `QODER_GLOBAL_TOKENS` | 国际版必填 | 国际版账号。 |
-| `QODER_CACHE_KEY` | Actions 必填 | 加密 Actions 中 `qoder_tokens.json` 与 `qoder_machine_id` 的随机长字符串；未配置时 workflow 会直接失败，不运行账号。 |
 | `QODER_MACHINE_TOKEN` / `QODER_MACHINE_CODE` / `QODER_MACHINE_TYPE` | 条件必填 | 没有本地 runtime-info 时提供设备身份三件套。 |
 | `QODERCN_RUNTIME_INFO` / `QODER_RUNTIME_INFO` / `QODER_UMID_PATH` | ➖ | 分别覆盖中国版 / 国际版 / 通用组件路径。 |
 | `QODER_UMID_NO_INSTALL` | ➖ | 设为 `1` 时禁止从官方包自动提取身份。 |
 | `PUSHPLUS_TOKEN` / `BARK_URL` / `WECOM_WEBHOOK` / `DINGTALK_WEBHOOK` / `DINGTALK_SECRET` | ➖ | 可选推送。 |
 
-进入 **Actions → Qoder Daily → Run workflow** 手动验证。需要云端定时时，取消工作流中的两行注释：
+脚本本身不依赖工作流，本地或任意 CI 里执行 `python qoder_daily.py` 即可。
 
-```yaml
-schedule:
-  - cron: "5 2 * * *"                    # 10:05 CST
-  - cron: "25 2,3,5,7,9,11,13,15 * * *"  # 10:25 / 11:25-23:25 兜底
-```
-
-该 cron 使用 UTC，对应北京时间每天 10:05 首跑，并在 10:25、11:25-23:25 每两小时兜底一次。GitHub 的 schedule 是尽力而为的：2026-12 曾出现当天槽位被整体延后或跳过，只靠 10:05 单点会整天漏签。签到是幂等的，多跑只会回报“今日已领取”。Fork 后若 scheduled workflow 默认停用，需要在 Actions 页面启用；GitHub 的 schedule 只从默认分支运行。
-
-### 定时保活
-
-GitHub 对 **public 仓库**有一条静默规则：连续 **60 天**没有任何仓库活动，全部 `schedule` 会被自动停用，且不发通知。停止后再也没有提交，形成死锁——你不会收到任何邮件，只会发现“怎么不签到了”。
-
-`daily.yml` 内置 `keepalive` job：每次正常运行检查 `.github/keepalive.txt` 的时间戳，超过 **25 天**就提交一次，重置 60 天计时。它挂在同一次运行里，所以只要定时还活着，保活就会持续；job 级 `permissions: contents: write` 覆盖 `push`，仓库顶层仍保持 `contents: read`。
-
-`qoder-trigger` 仓库里另有一套 dispatch + 保活，两者互为兜底。任一存活即可维持仓库活跃度。如果你的分支长期只有这一个仓库在跑，也可以把 `daily.yml` 的 cron 改成每周一次额外触发来加强保活，但当前无需如此。
-
-### 多账号：账号2 用独立工作流
-
-同一台机器上多个账号只能领一个，最省事的隔离方式是让账号2 跑在独立的云端 runner 上。仓库内置 [`.github/workflows/account2.yml`](.github/workflows/account2.yml)：
-
-| 项目 | 说明 |
-| :--- | :--- |
-| Secret | 中国版账号用 `QODER_CN_TOKENS_2`，国际版账号用 `QODER_GLOBAL_TOKENS_2`，值为 `备注\|dt-...\|drt-...`；两者都缺时会因地区误判而 401。`QODER_CACHE_KEY` 可与其他工作流复用。 |
-| 缓存 | 独立前缀 `qoder-account2-state-v2-`，持久化账号2 自己的 `qoder_machine_id` 与轮换 Token。 |
-| 主机名 | 工作流固定 `HOSTNAME=qoder-account2-actions`，并设置 `QODER_MACHINE_HOSTNAME` 明确覆盖；账号1 不使用该专用值。 |
-| 运行 | `python qoder_daily.py --only 1`（该工作流里只有账号2 一个账号）。 |
-| 定时 | 默认启用，每天北京时间 10:15 首跑，10:35 / 11:35-23:35 每两小时兜底；也可在 Actions 页手动 Run workflow。 |
-
-工作流刻意不注入 `QODER_MACHINE_TOKEN` / `QODER_MACHINE_CODE` / `QODER_MACHINE_TYPE`，也不注入 `QODER_RUNTIME_INFO` / `QODER_UMID_*`，否则会复用账号1 的设备身份。首次运行会生成账号2 自己的 `qoder_machine_id`，后续由独立 cache 恢复；主机名固定为 `qoder-account2-actions`。官方 UMID 生成的 `machineToken` / `machineCode` / `machineType` 仍由组件按账号与运行环境产生，可能随上游策略轮换，不能把 cache 理解为整套设备指纹永久不变。
-
-### Actions 中的重试覆盖
+### 重试参数
 
 脚本默认值为：
 
@@ -203,16 +175,16 @@ QODER_WINDOW_RETRY_MAX: "4"
 QODER_WINDOW_RETRY_GAP: "300"
 ```
 
-两者都是仓库现状。修改脚本默认值不会自动改变 workflow 的环境覆盖。
+两套值都是 1.0.28 的现状，改脚本默认值不会影响已配置的环境覆盖。
 
 > [!IMPORTANT]
 > 免费档账号不会进入重试循环。脚本先读 `/api/v2/user/plan`，读到 `plan_tier_name=Free` 且 `is_paid_plan=false` 时直接结束并说明原因，因为它本来就没有签到资格，白等一整天也不会下发。只有套餐档位未知（接口不可用）时才沿用重试。
 
 ### 加密 Token 状态
 
-- workflow 会把 `qoder_tokens.json` 与 `qoder_machine_id` 打包，用 `QODER_CACHE_KEY` 执行 AES-256-CBC / PBKDF2 加密后写入 Actions cache。
+- 若你用 workflow 承载脚本，可把 `qoder_tokens.json` 与 `qoder_machine_id` 打包，用 `QODER_CACHE_KEY` 执行 AES-256-CBC / PBKDF2 加密后写入 Actions cache。
 - 每轮并发的 Action 使用独立 cache key，并通过共同前缀恢复最新状态。
-- 没有 `QODER_CACHE_KEY` 时，workflow 会在运行前直接失败，避免设备码漂移和账号风控；不会向账号发起签到请求。先在 Secrets 配好稳定密钥，再重跑。
+- 没有 `QODER_CACHE_KEY` 时，workflow 应在运行前直接失败，避免设备码漂移和账号风控；不会向账号发起签到请求。先在 Secrets 配好稳定密钥，再重跑。
 - Cache 可能被淘汰或清理；状态丢失且旧 refresh_token 已失效时需要重新授权。
 
 ## 🔧 环境变量

@@ -69,14 +69,7 @@ task qoder_daily.py
 | `QODERCN_RUNTIME_INFO` / `QODER_RUNTIME_INFO` / `QODER_UMID_PATH` | 선택 | 구성 요소 경로 재정의 |
 | 알림 Secrets | 선택 | `PUSHPLUS_TOKEN`, `BARK_URL`, `WECOM_WEBHOOK`, `DINGTALK_WEBHOOK`, `DINGTALK_SECRET` |
 
-포함된 워크플로는 기본적으로 수동 실행만 지원합니다. **Actions → Qoder Daily → Run workflow**를 실행합니다. 예약 실행을 켜려면 다음 주석을 해제합니다.
-
-```yaml
-schedule:
-  - cron: "5 2 * * *"
-```
-
-UTC 기준 `5 2 * * *`는 베이징 시간 매일 10:05입니다. Fork 후 scheduled workflow가 비활성화되어 있으면 Actions 화면에서 활성화해야 하며, schedule은 기본 브랜치에서만 실행됩니다.
+예약 체크인 워크플로를 제거했습니다. 2026-11-19 10:00(UTC+8)부터 일일 100 Credits는 Pro 체험판과 유료 구독에만 지급되며, 무료 요금제에는 체크인 캠페인이 없습니다. 스크립트는 `GET /api/v2/user/plan`에서 `plan_tier_name=Free`를 읽으면 이유를 안내하고 종료합니다. 로컬이나 자체 CI에서 `python qoder_daily.py`를 실행하세요. 저장소에는 회귀 테스트 `.github/workflows/tests.yml`만 남아 있습니다.
 
 ## Actions 토큰 상태
 

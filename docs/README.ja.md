@@ -69,14 +69,7 @@ task qoder_daily.py
 | `QODERCN_RUNTIME_INFO` / `QODER_RUNTIME_INFO` / `QODER_UMID_PATH` | 任意 | コンポーネントパス上書き |
 | 通知 Secrets | 任意 | `PUSHPLUS_TOKEN`、`BARK_URL`、`WECOM_WEBHOOK`、`DINGTALK_WEBHOOK`、`DINGTALK_SECRET` |
 
-同梱ワークフローは既定では手動実行のみです。**Actions → Qoder Daily → Run workflow** を実行します。スケジュールを有効にする場合は次をコメント解除します。
-
-```yaml
-schedule:
-  - cron: "5 2 * * *"
-```
-
-UTC 表記の `5 2 * * *` は北京時間の毎日 10:05 です。Fork 後は scheduled workflow が無効な場合があるため Actions 画面で有効化します。schedule は既定ブランチからのみ実行されます。
+定時チェックインのワークフローは削除しました。2026-11-19 10:00（UTC+8）以降、毎日 100 Credits は Pro トライアルと有料サブスクリプションのみが対象で、無料プランにはチェックイン キャンペーンがありません。スクリプトは `GET /api/v2/user/plan` の `plan_tier_name=Free` を読むと理由を表示して終了します。ローカルまたは自前の CI で `python qoder_daily.py` を実行してください。リポジトリには回帰テスト `.github/workflows/tests.yml` のみ残しています。
 
 ## Actions のトークン状態
 

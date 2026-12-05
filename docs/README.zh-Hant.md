@@ -69,14 +69,7 @@ task qoder_daily.py
 | `QODERCN_RUNTIME_INFO` / `QODER_RUNTIME_INFO` / `QODER_UMID_PATH` | 否 | 元件路徑覆蓋 |
 | 推送 Secrets | 否 | `PUSHPLUS_TOKEN`、`BARK_URL`、`WECOM_WEBHOOK`、`DINGTALK_WEBHOOK`、`DINGTALK_SECRET` |
 
-內建工作流程預設只能手動觸發。先執行 **Actions → Qoder Daily → Run workflow**。需要定時時，取消註解：
-
-```yaml
-schedule:
-  - cron: "5 2 * * *"
-```
-
-此 cron 使用 UTC，等於北京時間每天 10:05。Fork 後 GitHub 可能預設停用 scheduled workflow，需在 Actions 頁面啟用；schedule 只從預設分支執行。
+已移除定時簽到工作流程。自 2026-11-19 10:00（UTC+8）起，Qoder 的每日 100 Credits 只發放給 Pro 試用期與付費訂閱，免費檔已無簽到活動；腳本讀到 `GET /api/v2/user/plan` 的 `plan_tier_name=Free` 即結束並說明原因。需要時在本地或自己的 CI 執行 `python qoder_daily.py`，倉庫只保留 `.github/workflows/tests.yml` 回歸測試。
 
 ## Actions Token 狀態
 
