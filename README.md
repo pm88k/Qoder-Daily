@@ -134,6 +134,15 @@ access_token|refresh_token
 
 仓库内置 [`.github/workflows/daily.yml`](.github/workflows/daily.yml)，当前默认只保留 `workflow_dispatch` 手动触发。
 
+> [!IMPORTANT]
+> **fork 上的 Actions 可能被 GitHub 整体停用。** 页面会显示
+> 「Workflows are not currently being run on this fork due to the scale of GitHub Actions usage」，
+> 此时 `workflow_dispatch` 与 push 都返回 `422 Actions has been disabled for this repository`，
+> API 的 `PUT .../actions/permissions enabled=true` 和 `PUT .../workflows/{id}/enable` 都会返回成功，
+> 但不会真正生效。这是账号级用量限制，仓库内改配置解不开。
+> 可行做法：把脚本放进一个**私有仓库**（私有仓库的 Actions 不受该限制），
+> 参见 `qoder-trigger` 仓库的 `.github/workflows/trigger.yml`。
+
 | Secret | 必填 | 说明 |
 | :--- | :---: | :--- |
 | `QODER_TOKENS` | 中国版必填 | 中国版账号。 |
